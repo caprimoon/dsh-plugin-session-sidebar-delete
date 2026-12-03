@@ -35,6 +35,9 @@ github:caprimoon/dsh-plugin-session-sidebar-delete
 ```sh
 dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete
 # web 版把 desktop 换成 web
+
+# 想锁定版本就带上 tag（升级可控）
+dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete#v1.0.1
 ```
 
 **本地目录**（开发时）：
@@ -43,7 +46,11 @@ dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-del
 dsh plugin --profile desktop add /path/to/dsh-plugin-session-sidebar-delete
 ```
 
-装好后刷新页面（客户端模块在页面加载时挂载）。
+装好后刷新页面（客户端模块在页面加载时挂载）。换版本时先移除再装，已安装状态下直接再装会报 `ambiguous-install`：
+
+```sh
+dsh plugin --profile desktop remove @caprimoon/dsh-plugin-session-sidebar-delete
+```
 
 ## 用法
 
@@ -52,6 +59,7 @@ dsh plugin --profile desktop add /path/to/dsh-plugin-session-sidebar-delete
 - 菜单位置在「归档会话」之后（DSH 0.2.2+ 走原生 `ctx.contextMenus`；旧版走 legacy slot，排在 Archive 之前）。
 - 点开是确认弹窗，显示会话标题与 id；会话正在运行时额外提示「删除会先停止任务」。
 - 确认后该会话立刻从侧边栏和会话列表消失，不需要重启 DSH。
+- 如果某一步清理没做完，弹窗不会直接关掉，而是把没做完的步骤列出来。
 
 ## 删掉了什么
 
@@ -60,7 +68,7 @@ dsh plugin --profile desktop add /path/to/dsh-plugin-session-sidebar-delete
 - **删除父会话时，它拥有的子代理会话会被一并删除**（最深者先删），否则这些子会话会留在磁盘上、父会话已不存在，既打不开也无法再成组删除。
 - **分叉出来的会话（fork）是独立的**：删掉一个分叉不会连带删除任何东西，也不会碰到子代理。
 - 子代理归属看 DSH 自己记录它的那个会话：在 A 里创建子代理、再从 A 分叉出 B，删 B 对子代理没有影响，删 A 才会删它们。
-- 子代理目录无法枚举时**不会**改按 header 猜测，而是放弃连带删除并在结果里报告 `INCOMPLETE`。宁可留下一条可按 id 清理的孤儿记录，也不误删不是子会话的会话。
+- 子代理目录无法枚举时**不会**改按 header 猜测，而是放弃连带删除。没做完的清理不会假装完成：确认弹窗不会直接关掉，而是把没做完的步骤逐条列出来（日志已经删掉了，但工作区记账或子代理会话里可能还留着痕迹）。宁可留下一条可按 id 清理的孤儿记录，也不误删不是子会话的会话。
 
 ## 配置（可选）
 
@@ -78,6 +86,7 @@ dsh plugin --profile desktop add /path/to/dsh-plugin-session-sidebar-delete
 
 | 版本 | 变更 |
 | --- | --- |
+| 1.0.1 | 清理没做完时不再静默关窗：确认弹窗把没完成的步骤逐条列出（日志已删、记账可能残留）；运行中的提示补上「子代理会话也会一并删除」 |
 | 1.0.0 | 首个版本：从 `@liuyu-f/dsh-plugin-session-cascade-delete` 1.0.9 精简而来，只保留侧边栏菜单入口 |
 
 ## 关于这个插件

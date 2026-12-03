@@ -59,10 +59,12 @@ window.__ModuleLoader__.load({
       'dialog.session': '会话：',
       'dialog.sessionId': '序列号：',
       'dialog.runningWarn': '⚠ 会话正在运行',
-      'dialog.runningDesc': '该会话正在运行，删除会先停止其任务再永久删除；正在进行的操作将中断且无法恢复。',
+      'dialog.runningDesc': '该会话正在运行，删除会先停止其任务再永久删除；正在进行的操作将中断且无法恢复。其子代理会话也会一并删除，此操作不可恢复。',
       'dialog.deleteDesc': '将永久删除该会话及其全部对话记录（会话日志、投影缓存与工作区记账），其子代理会话也会一并删除，此操作不可恢复。',
       'dialog.busy': '正在删除…',
       'dialog.failed': '删除失败：{reason}',
+      'dialog.close': '关闭',
+      'dialog.partial': '会话已删除，但部分清理步骤没有完成：工作区记账或子代理会话里可能还留着它的痕迹。',
     }
 
     const en = {
@@ -75,10 +77,12 @@ window.__ModuleLoader__.load({
       'dialog.session': 'Session: ',
       'dialog.sessionId': 'Session ID: ',
       'dialog.runningWarn': '⚠ Session is running',
-      'dialog.runningDesc': 'This session is running. Deleting it stops its task first and then removes it permanently; work in progress is interrupted and cannot be recovered.',
+      'dialog.runningDesc': 'This session is running. Deleting it stops its task first and then removes it permanently; work in progress is interrupted and cannot be recovered, and the subagent sessions it owns are removed with it.',
       'dialog.deleteDesc': 'This permanently deletes the session and all of its conversation records (session log, projection cache and workspace accounting), together with the subagent sessions it owns. This action cannot be undone.',
       'dialog.busy': 'Deleting…',
       'dialog.failed': 'Delete failed: {reason}',
+      'dialog.close': 'Close',
+      'dialog.partial': 'The session is deleted, but some cleanup steps did not finish: workspace accounting or subagent sessions may still mention it.',
     }
 
     // Client-scope service handles, refreshed by deferred injection when the
@@ -214,11 +218,17 @@ window.__ModuleLoader__.load({
       const current = useRequest()
       const [busy, setBusy] = React.useState(false)
       const [error, setError] = React.useState(null)
+      // Cleanup steps the Host could not finish. They are NOT a failed delete —
+      // the log is gone — but they leave a trace in workspace accounting or in
+      // an orphaned subagent session, so the dialog reports them instead of
+      // closing as if everything succeeded.
+      const [partial, setPartial] = React.useState(null)
 
       // Every new request clears the last outcome.
       React.useEffect(() => {
         setBusy(false)
         setError(null)
+        setPartial(null)
       }, [current === null ? null : current.requestId])
 
       const close = React.useCallback(() => {
@@ -246,8 +256,18 @@ window.__ModuleLoader__.load({
             if (!response.ok || payload?.ok !== true) {
               throw new Error(payload?.error || `HTTP ${response.status}`)
             }
-            setRequest(null)
+            const degraded = Array.isArray(payload?.degraded) ? payload.degraded : []
+            setBusy(false)
+            // The delete itself succeeded, so an open view of this session must
+            // be cleared either way — before any report is shown.
             repairViewAfterDelete(target.sessionId)
+            // Keep the dialog open when cleanup was incomplete: the row is gone
+            // either way, but the operator has to learn what survived.
+            if (degraded.length > 0) {
+              setPartial(degraded)
+              return
+            }
+            setRequest(null)
           })
           .catch((reason) => {
             setBusy(false)
@@ -256,6 +276,30 @@ window.__ModuleLoader__.load({
       }, [current, busy])
 
       if (current === null) return null
+
+      // Partial cleanup: the delete itself succeeded, so this is a report, not a
+      // retry form — one Close button, and the step list names what survived.
+      if (partial !== null) {
+        return React.createElement(Modal, {
+          open: true,
+          onClose: close,
+          title: t('dialog.title'),
+          closeLabel: t('dialog.close'),
+          description: t('dialog.partial'),
+          footer: [React.createElement(Button, {
+            key: 'close',
+            variant: 'outline',
+            onClick: close,
+          }, t('dialog.close'))],
+        }, React.createElement('div', { style: metaStyle },
+          t('dialog.session'), current.displayTitle || t('dialog.untitled'),
+          React.createElement('br'),
+          t('dialog.sessionId'), current.sessionId,
+          partial.map((entry, index) => React.createElement('div', {
+            key: `${entry?.step ?? 'cleanup'}:${index}`,
+            style: statusStyle,
+          }, `${entry?.step ?? 'cleanup'}: ${entry?.detail ?? ''}`))))
+      }
 
       const title = current.displayTitle || t('dialog.untitled')
       const description = current.running === true ? t('dialog.runningDesc') : t('dialog.deleteDesc')

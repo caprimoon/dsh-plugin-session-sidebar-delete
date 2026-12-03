@@ -1,0 +1,5 @@
+# session-sidebar-delete bundle layer: inserts this package's plugin row.
+# The row id stays stable so profile patches can target it.
+- insert:
+    - id: session-sidebar-delete
+      name: "@caprimoon/dsh-plugin-session-sidebar-delete"

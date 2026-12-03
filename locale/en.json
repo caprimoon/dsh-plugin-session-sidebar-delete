@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Sidebar session delete",
+    "description": "Delete a session from its sidebar row menu, together with the subagent sessions it owns. One entry point only: no header control, no agent tool."
+  }
+}

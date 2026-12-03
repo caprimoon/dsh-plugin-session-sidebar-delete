@@ -1,0 +1,91 @@
+# dsh-plugin-session-sidebar-delete
+
+在 DeepSeek Harness 的**侧边栏会话行菜单**里删除会话，并连带删除它拥有的子代理会话。
+
+只做一件事：**一个入口**。会话标题栏不放删除按钮，也不向 AI 提供 `session_delete` 工具。
+
+[![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-blue)](https://github.com/topics/dsh-plugin)
+[![DSH](https://img.shields.io/badge/DSH-0.2.x-blue)](https://github.com/deepseek-ai/deepseek-harness)
+
+## 为什么要这个精简版
+
+上游 [`@liuyu-f/dsh-plugin-session-cascade-delete`](https://github.com/liuyu-f/dsh-plugin-session-cascade-delete) 同时提供了三样东西：会话标题栏的删除按钮、侧边栏菜单项、以及 agent 工具 `session_delete`。功能完整，但入口偏多：界面上多一个破坏性按钮，模型也多一个能删会话的工具。
+
+本插件保留删除引擎与侧边栏入口，去掉另外两个入口：
+
+| | 上游 | 本插件 |
+| --- | --- | --- |
+| 会话标题栏删除按钮 | ✅ | ❌ |
+| 侧边栏会话「…」→ 删除会话 | ✅ | ✅ |
+| agent 工具 `session_delete` | ✅ | ❌ |
+| 连带删除子代理会话 | ✅ | ✅ |
+| 确认弹窗、运行中先停止、删完立刻从列表消失 | ✅ | ✅ |
+
+## 安装
+
+**UI（推荐）**：打开软件，点左上角「插件」→ 右上角「+ 添加插件」，输入：
+
+```
+github:caprimoon/dsh-plugin-session-sidebar-delete
+```
+
+**终端**（GitHub 安装）：
+
+```sh
+dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete
+# web 版把 desktop 换成 web
+```
+
+**本地目录**（开发时）：
+
+```sh
+dsh plugin --profile desktop add /path/to/dsh-plugin-session-sidebar-delete
+```
+
+装好后刷新页面（客户端模块在页面加载时挂载）。
+
+## 用法
+
+侧边栏任意会话行 →「…」菜单 →「删除会话」。
+
+- 菜单位置在「归档会话」之后（DSH 0.2.2+ 走原生 `ctx.contextMenus`；旧版走 legacy slot，排在 Archive 之前）。
+- 点开是确认弹窗，显示会话标题与 id；会话正在运行时额外提示「删除会先停止任务」。
+- 确认后该会话立刻从侧边栏和会话列表消失，不需要重启 DSH。
+
+## 删掉了什么
+
+一次删除会先停掉并释放运行中的 Agent 与会话，再清理：会话日志目录 → 投影缓存（缓存行与磁盘文档）→ 工作区记账（所属工作区成员、归档、置顶）→ 子代理会话（由深到浅）→ 通知界面移除对应行。
+
+- **删除父会话时，它拥有的子代理会话会被一并删除**（最深者先删），否则这些子会话会留在磁盘上、父会话已不存在，既打不开也无法再成组删除。
+- **分叉出来的会话（fork）是独立的**：删掉一个分叉不会连带删除任何东西，也不会碰到子代理。
+- 子代理归属看 DSH 自己记录它的那个会话：在 A 里创建子代理、再从 A 分叉出 B，删 B 对子代理没有影响，删 A 才会删它们。
+- 子代理目录无法枚举时**不会**改按 header 猜测，而是放弃连带删除并在结果里报告 `INCOMPLETE`。宁可留下一条可按 id 清理的孤儿记录，也不误删不是子会话的会话。
+
+## 配置（可选）
+
+本插件不导出 `Config` schema（设置页没有表单），需要时写在 profile 的 `cordis.patch.yml` 里：
+
+```yaml
+- id: session-sidebar-delete
+  name: "@caprimoon/dsh-plugin-session-sidebar-delete"
+  config:
+    deleteSubagents: false # 默认 true：删父会话时连子代理会话一起删
+    sessionsRoot: "" # 可选：覆盖会话日志根目录，默认 $DSH_HOME/sessions
+```
+
+## 版本
+
+| 版本 | 变更 |
+| --- | --- |
+| 1.0.0 | 首个版本：从 `@liuyu-f/dsh-plugin-session-cascade-delete` 1.0.9 精简而来，只保留侧边栏菜单入口 |
+
+## 关于这个插件
+
+上游链路：`@huanlin/dsh-plugin-session-delete`（[lsz-asd](https://github.com/lsz-asd/dsh-plugin-session-delete)）→ [`@liuyu-f/dsh-plugin-session-cascade-delete`](https://github.com/liuyu-f/dsh-plugin-session-cascade-delete)（子代理级联、分叉保护、活会话删除、id 两种拼写处理）→ 本插件（只留侧边栏入口）。
+
+删除引擎的注释与不变量沿用上游，改动集中在入口与工具部分。
+
+## License
+
+MIT。上游版权见 [LICENSE](LICENSE)。

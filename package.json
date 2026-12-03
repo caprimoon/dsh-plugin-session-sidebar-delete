@@ -1,0 +1,68 @@
+{
+  "name": "@caprimoon/dsh-plugin-session-sidebar-delete",
+  "version": "1.0.0",
+  "description": "Delete a session from its sidebar row menu: stops a running agent, then removes the session log directory, projection cache and workspace accounting, cascading into the subagent sessions it owns. Deliberately one entry point: no header button, no agent tool.",
+  "type": "module",
+  "license": "MIT",
+  "icon": "./icon.svg",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "session"
+  ],
+  "homepage": "https://github.com/caprimoon/dsh-plugin-session-sidebar-delete",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/caprimoon/dsh-plugin-session-sidebar-delete.git"
+  },
+  "author": {
+    "name": "caprimoon",
+    "url": "https://github.com/caprimoon"
+  },
+  "contributors": [
+    {
+      "name": "liuyu-f",
+      "url": "https://github.com/liuyu-f",
+      "note": "original @liuyu-f/dsh-plugin-session-cascade-delete this trimmed plugin is derived from"
+    },
+    {
+      "name": "lsz-asd",
+      "url": "https://github.com/lsz-asd",
+      "note": "original @huanlin/dsh-plugin-session-delete that the upstream plugin is adapted from"
+    }
+  ],
+  "meta": {
+    "title": "Sidebar session delete",
+    "description": "Delete a session from its sidebar row menu, cascading into the subagent sessions it owns."
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20",
+    "dsh": ">=0.2.0-rc.0 <0.3.0-0"
+  },
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  }
+}

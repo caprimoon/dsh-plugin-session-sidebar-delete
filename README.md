@@ -89,6 +89,7 @@ dsh plugin --profile desktop remove @caprimoon/dsh-plugin-session-sidebar-delete
 
 | 版本 | 变更 |
 | --- | --- |
+| 1.0.3 | 修 `package.json` 开头的 UTF-8 BOM：它会让从 GitHub 安装时 DSH 校验失败并报 `Cannot validate installed package … is not valid JSON` |
 | 1.0.2 | 三处一致性修复：父会话删失败时，已删掉的子会话会立刻从界面移除，提示写明「已有 N 个被删除」；删的是当前打开的会话（或被级联的子会话）时清空主视图；弹窗文案统一（`Session ID`、运行中只提示一次、按钮写动作名、右上角 X 的 aria-label 用「关闭」） |
 | 1.0.1 | 清理没做完时不再静默关窗：确认弹窗把没完成的步骤逐条列出（日志已删、记账可能残留）；运行中的提示补上「子代理会话也会一并删除」 |
 | 1.0.0 | 首个版本：从 `@liuyu-f/dsh-plugin-session-cascade-delete` 1.0.9 精简而来，只保留侧边栏菜单入口 |

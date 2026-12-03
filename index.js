@@ -756,18 +756,30 @@ async function deleteSessionCore(ctx, sessionId, { config, signal, keepDescendan
     try {
       const report = await purgeOne(ctx, entry.sessionId, { config, signal })
       removedDescendants.push({ sessionId: entry.sessionId, depth: entry.depth, stopped: report.stopped })
+      // Announce each child the moment its log is gone. Waiting until the whole
+      // cascade finished would keep a deleted child listed in a connected UI
+      // forever if the parent's own purge then threw.
+      publishRemoved(ctx, entry.sessionId)
     } catch (error) {
       degraded.push({ step: 'subagent-delete', detail: `${entry.sessionId}: ${String(error?.message ?? error)}` })
     }
   }
 
-  const report = await purgeOne(ctx, raw, { config, signal })
+  let report
+  try {
+    report = await purgeOne(ctx, raw, { config, signal })
+  } catch (error) {
+    // Descendants are already gone and cannot come back. Carry that fact out of
+    // the failure so the caller reports the real cost instead of "delete failed".
+    if (removedDescendants.length > 0 && error !== null && typeof error === 'object') {
+      error.deletedDescendants = removedDescendants.map((entry) => entry.sessionId)
+    }
+    throw error
+  }
 
-  // Announced only after a clean delete, so a refused one never makes the row
-  // vanish from a connected UI. Each descendant gets its own announcement: a
-  // client learns about a removed row only through this event.
+  // Announced only after a clean delete of the target, so a refused one never
+  // makes the row vanish from a connected UI.
   publishRemoved(ctx, raw)
-  for (const entry of removedDescendants) publishRemoved(ctx, entry.sessionId)
 
   return {
     ...report,
@@ -877,7 +889,14 @@ function apply(ctx, config) {
         } catch (error) {
           const status = error instanceof DeleteError && error.status ? error.status : 500
           warn(ctx, `delete failed for ${sessionId}: ${String(error?.message ?? error)}`)
-          sendJson(res, status, { ok: false, error: String(error?.message ?? error) })
+          // A failed parent purge after a successful cascade means real data is
+          // already gone; the client cannot say so without this list.
+          const deletedDescendants = Array.isArray(error?.deletedDescendants) ? error.deletedDescendants : []
+          sendJson(res, status, {
+            ok: false,
+            error: String(error?.message ?? error),
+            ...(deletedDescendants.length > 0 ? { deletedDescendants } : {}),
+          })
         }
       },
     }), 'session-sidebar-delete: delete route')

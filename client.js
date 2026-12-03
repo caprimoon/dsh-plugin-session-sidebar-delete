@@ -53,17 +53,16 @@ window.__ModuleLoader__.load({
       'menu.delete': '删除会话',
       'dialog.title': '删除会话',
       'dialog.cancel': '取消',
-      'dialog.confirm': '删除',
+      'dialog.close': '关闭',
+      'dialog.confirm': '删除会话',
       'dialog.confirming': '删除中…',
       'dialog.untitled': '未命名会话',
       'dialog.session': '会话：',
-      'dialog.sessionId': '序列号：',
-      'dialog.runningWarn': '⚠ 会话正在运行',
-      'dialog.runningDesc': '该会话正在运行，删除会先停止其任务再永久删除；正在进行的操作将中断且无法恢复。其子代理会话也会一并删除，此操作不可恢复。',
-      'dialog.deleteDesc': '将永久删除该会话及其全部对话记录（会话日志、投影缓存与工作区记账），其子代理会话也会一并删除，此操作不可恢复。',
-      'dialog.busy': '正在删除…',
+      'dialog.sessionId': 'Session ID：',
+      'dialog.runningWarn': '⚠ 会话正在运行：删除会先停止它的任务，正在进行的操作将中断。',
+      'dialog.deleteDesc': '将永久删除该会话及其全部对话记录，其子代理会话也会一并删除，此操作不可恢复。',
       'dialog.failed': '删除失败：{reason}',
-      'dialog.close': '关闭',
+      'dialog.failedPartial': '删除失败：{reason}；但已有 {count} 个子代理会话被删除，无法恢复。',
       'dialog.partial': '会话已删除，但部分清理步骤没有完成：工作区记账或子代理会话里可能还留着它的痕迹。',
     }
 
@@ -71,17 +70,16 @@ window.__ModuleLoader__.load({
       'menu.delete': 'Delete session',
       'dialog.title': 'Delete session',
       'dialog.cancel': 'Cancel',
-      'dialog.confirm': 'Delete',
+      'dialog.close': 'Close',
+      'dialog.confirm': 'Delete session',
       'dialog.confirming': 'Deleting…',
       'dialog.untitled': 'Untitled session',
       'dialog.session': 'Session: ',
       'dialog.sessionId': 'Session ID: ',
-      'dialog.runningWarn': '⚠ Session is running',
-      'dialog.runningDesc': 'This session is running. Deleting it stops its task first and then removes it permanently; work in progress is interrupted and cannot be recovered, and the subagent sessions it owns are removed with it.',
-      'dialog.deleteDesc': 'This permanently deletes the session and all of its conversation records (session log, projection cache and workspace accounting), together with the subagent sessions it owns. This action cannot be undone.',
-      'dialog.busy': 'Deleting…',
+      'dialog.runningWarn': '⚠ This session is running: deleting it stops its task first, and work in progress is interrupted.',
+      'dialog.deleteDesc': 'This permanently deletes the session and all of its conversation records, together with the subagent sessions it owns. This action cannot be undone.',
       'dialog.failed': 'Delete failed: {reason}',
-      'dialog.close': 'Close',
+      'dialog.failedPartial': 'Delete failed: {reason}. {count} subagent session(s) were already deleted and cannot be recovered.',
       'dialog.partial': 'The session is deleted, but some cleanup steps did not finish: workspace accounting or subagent sessions may still mention it.',
     }
 
@@ -254,13 +252,20 @@ window.__ModuleLoader__.load({
               /* an empty or non-JSON body keeps the HTTP status as the reason */
             }
             if (!response.ok || payload?.ok !== true) {
-              throw new Error(payload?.error || `HTTP ${response.status}`)
+              const failure = new Error(payload?.error || `HTTP ${response.status}`)
+              // Children are removed before their parent, so a failed parent purge
+              // can leave real, unrecoverable damage behind. Carry it out of the
+              // response so the copy can say so instead of a bare "delete failed".
+              failure.deletedDescendants = Array.isArray(payload?.deletedDescendants) ? payload.deletedDescendants : []
+              throw failure
             }
             const degraded = Array.isArray(payload?.degraded) ? payload.degraded : []
             setBusy(false)
-            // The delete itself succeeded, so an open view of this session must
-            // be cleared either way — before any report is shown.
+            // The delete itself succeeded, so an open view of this session — or of
+            // any subagent session that was cascaded with it — must be cleared
+            // either way, before any report is shown.
             repairViewAfterDelete(target.sessionId)
+            for (const id of Array.isArray(payload?.descendants) ? payload.descendants : []) repairViewAfterDelete(id)
             // Keep the dialog open when cleanup was incomplete: the row is gone
             // either way, but the operator has to learn what survived.
             if (degraded.length > 0) {
@@ -271,7 +276,10 @@ window.__ModuleLoader__.load({
           })
           .catch((reason) => {
             setBusy(false)
-            setError(reason?.message ?? String(reason))
+            setError({
+              reason: reason?.message ?? String(reason),
+              deleted: Array.isArray(reason?.deletedDescendants) ? reason.deletedDescendants.length : 0,
+            })
           })
       }, [current, busy])
 
@@ -302,7 +310,11 @@ window.__ModuleLoader__.load({
       }
 
       const title = current.displayTitle || t('dialog.untitled')
-      const description = current.running === true ? t('dialog.runningDesc') : t('dialog.deleteDesc')
+      // ONE description for both cases. The running state is a warning ROW
+      // instead of a replacement description, so the facts that always matter
+      // (records and subagent sessions are removed, no undo) never disappear
+      // just because the session happens to be running.
+      const description = t('dialog.deleteDesc')
 
       // Follow the host's own confirm dialog instead of inventing chrome:
       // `Modal` with title + description, a plain `outline` Cancel, and a plain
@@ -313,7 +325,7 @@ window.__ModuleLoader__.load({
         open: true,
         onClose: close,
         title: t('dialog.title'),
-        closeLabel: t('dialog.cancel'),
+        closeLabel: t('dialog.close'),
         description,
         footer: [
           React.createElement(Button, {
@@ -337,9 +349,11 @@ window.__ModuleLoader__.load({
         current.running === true
           ? React.createElement('div', { style: runningRowStyle }, t('dialog.runningWarn'))
           : null,
-        busy ? React.createElement('div', { style: statusStyle }, t('dialog.busy')) : null,
         error !== null
-          ? React.createElement('div', { style: errorStyle, role: 'alert' }, t('dialog.failed', { reason: error }))
+          ? React.createElement('div', { style: errorStyle, role: 'alert' },
+              error.deleted > 0
+                ? t('dialog.failedPartial', { reason: error.reason, count: error.deleted })
+                : t('dialog.failed', { reason: error.reason }))
           : null),
       )
     }
@@ -373,14 +387,14 @@ window.__ModuleLoader__.load({
     const statusStyle = {
       color: 'var(--dsw-alias-label-secondary)',
       fontSize: 12,
-      lineHeight: '16px',
+      lineHeight: '18px',
       marginTop: 6,
     }
 
     const errorStyle = {
       color: 'var(--dsw-alias-state-error-primary)',
       fontSize: 12,
-      lineHeight: '16px',
+      lineHeight: '18px',
       marginTop: 6,
     }
 

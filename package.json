@@ -1,6 +1,6 @@
 {
   "name": "@caprimoon/dsh-plugin-session-sidebar-delete",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Delete a session from its sidebar row menu: stops a running agent, then removes the session log directory, projection cache and workspace accounting, cascading into the subagent sessions it owns. Deliberately one entry point: no header button, no agent tool.",
   "type": "module",
   "license": "MIT",
@@ -47,7 +47,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "dsh": ">=0.2.0-rc.0 <0.3.0-0"
+    "dsh": "^0.3.0-rc.2"
   },
   "main": "index.js",
   "exports": {

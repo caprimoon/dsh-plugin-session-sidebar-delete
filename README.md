@@ -6,7 +6,9 @@
 
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-blue)](https://github.com/topics/dsh-plugin)
-[![DSH](https://img.shields.io/badge/DSH-0.2.x-blue)](https://github.com/deepseek-ai/deepseek-harness)
+[![DSH](https://img.shields.io/badge/DSH-0.3.x-blue)](https://github.com/deepseek-ai/deepseek-harness)
+
+> **版本要求**：1.1.0 起只支持 DSH **0.3.0-rc.2 及以上的 0.3.x**（`engines.dsh` 为 `^0.3.0-rc.2`）。仍在使用 DSH 0.2.x 的请留在 [v1.0.3](https://github.com/caprimoon/dsh-plugin-session-sidebar-delete/releases/tag/v1.0.3)。
 
 ## 为什么要这个精简版
 
@@ -37,7 +39,7 @@ dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-del
 # web 版把 desktop 换成 web
 
 # 想锁定版本就带上 tag（升级可控）
-dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete#v1.0.2
+dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete#v1.1.0
 ```
 
 **本地目录**（开发时）：
@@ -89,6 +91,7 @@ dsh plugin --profile desktop remove @caprimoon/dsh-plugin-session-sidebar-delete
 
 | 版本 | 变更 |
 | --- | --- |
+| 1.1.0 | 适配 DSH 0.3.0-rc.2：`connection.requestRejection` 已被移除（它会让删除接口对每个请求都回 401），改为 `webServer.register` 的 `auth: 'required'` 准入 + 只接受 profile owner 的 peer；定位会话目录改用公开的 `sessionPersistence.stat()` → `snapshot.location`，私有 `locate()` 仅作回退 |
 | 1.0.3 | 修 `package.json` 开头的 UTF-8 BOM：它会让从 GitHub 安装时 DSH 校验失败并报 `Cannot validate installed package … is not valid JSON` |
 | 1.0.2 | 三处一致性修复：父会话删失败时，已删掉的子会话会立刻从界面移除，提示写明「已有 N 个被删除」；删的是当前打开的会话（或被级联的子会话）时清空主视图；弹窗文案统一（`Session ID`、运行中只提示一次、按钮写动作名、右上角 X 的 aria-label 用「关闭」） |
 | 1.0.1 | 清理没做完时不再静默关窗：确认弹窗把没完成的步骤逐条列出（日志已删、记账可能残留）；运行中的提示补上「子代理会话也会一并删除」 |

@@ -156,16 +156,41 @@ function removeSessionDirs(root, sessionId) {
   return dirs.length > 0
 }
 
-// The exact artifact directory: the log's own parent. `locate` is the
-// persistence backend's refusal-diagnostics hook and touches no filesystem, so
-// it is safe on a session that is still live.
-function dirsFromPersistence(persistence, meta) {
-  if (!persistence || typeof persistence.locate !== 'function' || !meta || meta.id === undefined) return []
-  try {
-    const location = persistence.locate(meta)
-    if (location && typeof location.path === 'string' && location.path) return [path.dirname(location.path)]
-  } catch {
-    /* unsupported backend: the root sweep still applies */
+// The exact artifact directory: the log's own parent.
+//
+// `stat(id)` is the PUBLIC way to name a session's artifact — the snapshot
+// carries an optional `location` (artifact kind plus the absolute path of the
+// stored log), and that path's parent is the per-session directory. It is
+// asynchronous and reports nothing for a session that never materialized, so
+// two fallbacks follow:
+//
+//   * `locate(header)` — the JSONL backend's path helper, kept ONLY as a
+//     compatibility fallback. It used to be a public refusal-diagnostics hook;
+//     current releases demote it to a method-internal helper (TS `private`,
+//     still a prototype method at runtime). Depending on it alone would tie
+//     deletion to an unsupported detail.
+//   * `findSessionDirs()` — the root sweep, for a backend that names no
+//     artifacts at all.
+//
+// None of these touches a live session's files beyond naming its directory.
+async function dirsFromPersistence(persistence, meta) {
+  if (!persistence || !meta || meta.id === undefined) return []
+  if (typeof persistence.stat === 'function') {
+    try {
+      const snapshot = await persistence.stat(meta.id)
+      const location = snapshot && snapshot.location
+      if (location && typeof location.path === 'string' && location.path) return [path.dirname(location.path)]
+    } catch {
+      /* a session that was never materialized has no location */
+    }
+  }
+  if (typeof persistence.locate === 'function') {
+    try {
+      const location = persistence.locate(meta)
+      if (location && typeof location.path === 'string' && location.path) return [path.dirname(location.path)]
+    } catch {
+      /* unsupported backend: the root sweep still applies */
+    }
   }
   return []
 }
@@ -627,7 +652,7 @@ async function purgeOne(ctx, raw, { config, signal } = {}) {
   // the only reliable source, and the cold corpus is cheapest while the log
   // still exists.
   const header = await resolveHeader(ctx, raw, signal)
-  const exactDirs = new Set(dirsFromPersistence(persistence, header))
+  const exactDirs = new Set(await dirsFromPersistence(persistence, header))
 
   // Stop the turn, checkpoint it, then release both live entries. The release
   // is what closes the persistence write handle (through `session/disposed`)
@@ -814,30 +839,28 @@ function readBody(req) {
   })
 }
 
-// The webserver's own contract is "No server-wide TLS, authentication, or origin
-// policy — route owners enforce their own request policy", and an exact route
-// takes precedence over the SPA fallback that would otherwise answer 401. So
-// this route asks the Connection service for its Host/Origin fence and browser
-// authentication itself, and FAILS CLOSED: without that service this would be
-// an unauthenticated endpoint that deletes sessions, which is the one outcome
-// worth refusing.
-function rejectUnauthenticated(ctx, req) {
-  const connection = ctx.get('connection')
-  if (connection === undefined || connection === null) {
-    warn(ctx, 'no connection service; refused an unauthenticated delete request')
-    return 401
-  }
-  if (typeof connection.requestRejection !== 'function') {
-    warn(ctx, 'connection exposes no requestRejection; refused the delete request')
-    return 401
-  }
-  try {
-    const rejection = connection.requestRejection({ headers: req.headers })
-    return rejection === 401 || rejection === 403 ? rejection : undefined
-  } catch (error) {
-    warn(ctx, `connection trust check failed (${String(error?.message ?? error)}); refused the delete request`)
-    return 403
-  }
+// This route deletes sessions, so it must never answer a caller it cannot
+// prove owns the profile. It does NOT implement that fence itself:
+//
+//   * the webserver admits every request through the Connection service's
+//     trusted-host / Origin check and browser authentication BEFORE a handler
+//     runs, and its per-route `auth` rule decides what admission means
+//     (`anonymous`, `required`, or `deny`);
+//   * `auth: 'required'` — stated explicitly instead of relied on as the
+//     default — means an unadmitted request never reaches the handler at all,
+//     so the handler's own check is about WHO was admitted, not whether anyone
+//     was;
+//   * the handler still FAILS CLOSED: it refuses unless the admitted peer is
+//     the profile owner, so a future relaxation of the route policy cannot
+//     quietly turn this into an unauthenticated delete endpoint.
+//
+// (The previous revision asked `connection.requestRejection()` for that fence.
+// That method was removed from the Connection service, which made every request
+// look unauthenticated; the migration is the admission-based contract above.)
+function ownerPeer(peer) {
+  if (peer === undefined || peer === null) return false
+  const principal = peer.principal
+  return principal !== undefined && principal !== null && principal.kind === 'owner'
 }
 
 // --- plugin -----------------------------------------------------------------
@@ -856,10 +879,11 @@ function apply(ctx, config) {
     sub.effect(() => webServer.register({
       kind: 'exact',
       path: ROUTE_PATH,
-      handler: async (req, res) => {
-        const rejection = rejectUnauthenticated(ctx, req)
-        if (rejection !== undefined) {
-          sendJson(res, rejection, { ok: false, error: 'unauthenticated request' })
+      auth: 'required',
+      handler: async (req, res, peer) => {
+        if (!ownerPeer(peer)) {
+          warn(ctx, 'refused a delete request that was not admitted as the profile owner')
+          sendJson(res, 403, { ok: false, error: 'owner access required' })
           return
         }
         if (req.method !== 'POST') {

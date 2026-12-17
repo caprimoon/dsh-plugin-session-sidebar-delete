@@ -1,6 +1,8 @@
-// session-sidebar-delete: CLIENT half (browser module-loader package).
+// sidebar-activity: CLIENT half (browser module-loader package).
 //
-// ONE entry point, by design:
+// Workspace rows carry the status of their Sessions in a decoration, so a
+// folded folder still shows progress and unread completions. ONE deletion
+// entry point, by design:
 //   sidebar.workspaces.session.menu.item / ctx.contextMenus (target: 'session')
 //     -> the session row's "..." menu row
 //     -> a root-scoped shell.overlay confirmation dialog
@@ -31,7 +33,7 @@
 // factory via `window.__ModuleLoader__.load({ id, factory })`; the factory
 // receives `require` and returns the plugin exports.
 window.__ModuleLoader__.load({
-  id: '@caprimoon/dsh-plugin-session-sidebar-delete',
+  id: '@caprimoon/dsh-plugin-sidebar-activity',
   factory(require) {
     const React = require('react')
     const primitives = require('@deepseek-ai/dsh-client-ui-primitives')
@@ -39,17 +41,21 @@ window.__ModuleLoader__.load({
 
     const MENU_SLOT = 'sidebar.workspaces.session.menu.item'
     const OVERLAY_SLOT = 'shell.overlay'
-    const MENU_ID = 'session-sidebar-delete.menu'
-    const DIALOG_ID = 'session-sidebar-delete.dialog'
-    const CONTEXT_MENU_ID = 'session-sidebar-delete.delete'
-    const CONTEXT_ICON_KEY = 'session-sidebar-delete.delete'
+    const MENU_ID = 'sidebar-activity.menu'
+    const DIALOG_ID = 'sidebar-activity.dialog'
+    const CONTEXT_MENU_ID = 'sidebar-activity.delete'
+    const CONTEXT_ICON_KEY = 'sidebar-activity.delete'
     const DELETE_MENU_ORDER = 100000
-    const ENDPOINT = '/__dsh/session-sidebar-delete'
-    const NS = 'session-sidebar-delete'
+    const ENDPOINT = '/__dsh/sidebar-activity'
+    const NS = 'sidebar-activity'
 
     // --- copy -------------------------------------------------------------------
 
     const zh = {
+      'folder.running': '进行中',
+      'folder.waiting': '等待你处理',
+      'folder.done': '已完成，未读',
+      'folder.failed': '运行失败，未读',
       'menu.delete': '删除会话',
       'dialog.title': '删除会话',
       'dialog.cancel': '取消',
@@ -67,6 +73,10 @@ window.__ModuleLoader__.load({
     }
 
     const en = {
+      'folder.running': 'Running',
+      'folder.waiting': 'Waiting for you',
+      'folder.done': 'Completed, unread',
+      'folder.failed': 'Failed, unread',
       'menu.delete': 'Delete session',
       'dialog.title': 'Delete session',
       'dialog.cancel': 'Cancel',
@@ -515,8 +525,117 @@ window.__ModuleLoader__.load({
             afterContent: true,
             run: () => openDeleteRequest(sessionId, displayTitle, sessionRunning(ctx, sessionId)),
           }],
-        }), 'session-sidebar-delete: context menu row')
+        }), 'sidebar-activity: context menu row')
       })
+    }
+
+    // --- workspace status -------------------------------------------------------
+
+    // Fold the same snapshots the native tree reads, including rows outside its
+    // visible page. The session status service owns read acknowledgement, so
+    // this only mirrors what the folder's Sessions already report.
+    function deriveFolders(list, workspaces, statuses) {
+      const archived = new Set(workspaces.archivedSessionIds)
+      const owners = new Map()
+      for (const workspace of workspaces.items) {
+        for (const id of workspace.sessionIds) owners.set(id, workspace)
+      }
+      const folders = new Map()
+      for (const id of list.ids) {
+        const session = list.byId[id]
+        if (!session || session.blank || archived.has(id) ||
+            session.origin === 'subagent' || session.origin === 'side') continue
+        const status = statuses.get(id)
+        const waiting = ['question', 'approval', 'plan-review'].includes(status?.pendingInteraction?.kind)
+        const children = list.projectionsBySession[id]?.values.subagentCatalog
+        const running = (!waiting && (status?.running ?? session.running)) ||
+          children?.some(child => statuses.get(child.id)?.running ?? list.byId[child.id]?.running)
+        const kinds = []
+        if (waiting) kinds.push('waiting')
+        if (running) kinds.push('running')
+        if (status?.completionUnread) kinds.push(status.completionFailed ? 'failed' : 'done')
+        if (kinds.length === 0) continue
+        const key = owners.get(id)?.workspaceId ?? ''
+        if (!folders.has(key)) folders.set(key, new Set())
+        for (const kind of kinds) folders.get(key).add(kind)
+      }
+      return folders
+    }
+
+    // Pause, cross and dot remain distinguishable without color.
+    const warning = 'var(--dsw-alias-state-warn-primary)'
+    const error = 'var(--dsw-alias-state-error-primary)'
+    const symbols = {
+      waiting: [`linear-gradient(to right, ${warning} 3px, transparent 3px 5px, ${warning} 5px)`],
+      failed: [45, -45].map(angle => `linear-gradient(${angle}deg, transparent 40%, ${error} 40% 60%, transparent 60%)`),
+      done: ['radial-gradient(circle, var(--dsw-alias-state-success-primary) 3px, transparent 4px)'],
+    }
+    const symbolFill = kinds => kinds.flatMap((kind, i) =>
+      symbols[kind].map(layer => `${layer} ${i * 11}px center / 8px 8px no-repeat`)).join(',')
+    // The host's running-session loader, rebuilt from the same parts: a 14px
+    // track ring with a 1.7px stroke and one arc of the same stroke on top of it,
+    // turned once per 1.5s. Both are border rings, which stay crisp at this size,
+    // and `corner-shape: round` is required because the theme sets
+    // superellipse(1.5) on every element and pseudo-element, squaring off a 50%
+    // radius. The track pulls the arc back over itself by the row gap, so the
+    // pair occupies one slot after the row's own buttons instead of covering
+    // them.
+    const ringSlot = `width:14px; height:14px; box-sizing:border-box; border-radius:50%;
+      corner-shape:round; pointer-events:none;`
+    const trackRing = `${ringSlot}
+      margin-right:calc(-14px - var(--dsh-sidebar-label-gap, 6px));
+      border:1.7px solid color-mix(in srgb, var(--dsw-alias-label-tertiary) 25%, transparent);`
+    const arcRing = `${ringSlot}
+      border:1.7px solid transparent;
+      border-top-color:var(--dsw-alias-label-tertiary);
+      border-right-color:var(--dsw-alias-label-tertiary);
+      animation:caprimoon-activity-spin 1.5s linear infinite;`
+
+    // Workspace rows have no leading/trailing slot. Scope decorations to the
+    // native tree's exact row key, expanded or not, so the folder carries the
+    // same activity as its sessions. No titles enter CSS.
+    function folderStyles(folders, labels) {
+      const rules = []
+      for (const [id, kinds] of folders) {
+        const row = `[data-sidebar-scrollport] [role="treeitem"][data-row-key="workspace:${CSS.escape(id)}"]`
+        // Give the generated marks accessible text without altering the host row.
+        const badge = (states, order = 1) =>
+          `content:"" / "${CSS.escape(labels(states))}"; flex:none; order:${order}; pointer-events:none;`
+        const dots = Object.keys(symbols).filter(kind => kinds.has(kind))
+        // A running folder shows the loader instead of the dots; the dot returns
+        // once the run finishes and its completion is unread.
+        if (kinds.has('running')) {
+          rules.push(`${row}::before{content:""; flex:none; order:1; ${trackRing}}`)
+          rules.push(`${row}::after{content:"" / "${CSS.escape(labels(['running']))}"; flex:none; order:2; ${arcRing}}`)
+        } else if (dots.length) {
+          rules.push(`${row}::before{${badge(dots)}height:8px;width:${11 * dots.length - 3}px;background:${symbolFill(dots)};}`)
+        }
+      }
+      return rules.join('\n')
+    }
+
+    const loaderStyles = `
+      @keyframes caprimoon-activity-spin { to { transform:rotate(360deg) } }
+      @media (prefers-reduced-motion:reduce) {
+        [data-sidebar-scrollport] [role=treeitem]::after { animation:none; }
+      }
+    `
+
+    // Mounted on the New-session row only to keep a component-owned <style> in
+    // the tree; it renders the shell's own content unchanged.
+    function WorkspaceStatus(props) {
+      const h = React.createElement
+      const t = key => resolveText(seatOf(props), key)
+      const list = props.useSessions(state => state)
+      const workspaces = props.useWorkspaces(state => state)
+      const statuses = props.useSessionStatus(state => state)
+      const folders = React.useMemo(() => deriveFolders(list, workspaces, statuses),
+        [list, workspaces, statuses])
+      if (!props.wide) return props.children
+      const labels = kinds => [...kinds].map(kind => t(`folder.${kind}`)).join(' · ')
+      return h(React.Fragment, null,
+        props.children,
+        h('style', null, loaderStyles + folderStyles(folders, labels)))
     }
 
     // --- apply ------------------------------------------------------------------
@@ -537,7 +656,7 @@ window.__ModuleLoader__.load({
           // the seat starts answering.
           setRequest(request)
           return disposer
-        }, 'session-sidebar-delete: dictionaries')
+        }, 'sidebar-activity: dictionaries')
       }
       adoptLocale(ctx.get('locale'))
       if (localeService === null) ctx.inject(['locale'], (sub) => adoptLocale(sub.locale))
@@ -556,6 +675,13 @@ window.__ModuleLoader__.load({
       }
 
       installSessionMenu(ctx)
+
+      ctx.slots.inject('sidebar.session.action', () => ctx.slots.register({
+        name: 'sidebar.session.action',
+        id: 'sidebar-activity.workspace-status',
+        order: 100,
+        locale: NS,
+      }, WorkspaceStatus))
 
       ctx.slots.inject(OVERLAY_SLOT, () => ctx.slots.register({
         name: OVERLAY_SLOT,

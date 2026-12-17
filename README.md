@@ -1,16 +1,22 @@
-# dsh-plugin-session-sidebar-delete
+# dsh-plugin-sidebar-activity
 
-在 DeepSeek Harness 的**侧边栏会话行菜单**里删除会话，并连带删除它拥有的子代理会话。
+在 DeepSeek Harness 的侧边栏直接看出哪个工作区还在跑、哪个有做完未读的会话。文件夹收起时也照样显示。
 
-只做一件事：**一个入口**。会话标题栏不放删除按钮，也不向 AI 提供 `session_delete` 工具。
+删除会话保留**一个入口**，即原工作区会话行的「…」菜单。会话标题栏不放删除按钮，也不向 AI 提供 `session_delete` 工具。
 
 [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![dsh-plugin](https://img.shields.io/badge/topic-dsh--plugin-blue)](https://github.com/topics/dsh-plugin)
 [![DSH](https://img.shields.io/badge/DSH-0.3.x-blue)](https://github.com/deepseek-ai/deepseek-harness)
 
-> **版本要求**：1.1.0 起只支持 DSH **0.3.0-rc.2 及以上的 0.3.x**（`engines.dsh` 为 `^0.3.0-rc.2`）。仍在使用 DSH 0.2.x 的请留在 [v1.0.3](https://github.com/caprimoon/dsh-plugin-session-sidebar-delete/releases/tag/v1.0.3)。
+> **版本要求**：1.1.0 起只支持 DSH **0.3.0-rc.2 及以上的 0.3.x**（`engines.dsh` 为 `^0.3.0-rc.2`）。仍在使用 DSH 0.2.x 的请留在 [v1.0.3](https://github.com/caprimoon/dsh-plugin-sidebar-activity/releases/tag/v1.0.3)。
 
-## 为什么要这个精简版
+## 工作区状态
+
+- 每个工作区文件夹行在标题右侧汇总其下会话状态，展开和收起都显示，可以同时出现转圈和圆点。加载环与会话行的运行圈一致，12px、一圈 1.5 秒。
+- 转圈表示运行中，黄色暂停符号表示等待处理，绿点表示未读完成，红叉表示失败未读。已读状态由 DSH 同步，手动标为未读的会话也会出现。
+- 已归档、空白和侧聊会话不参与汇总，运行中的子代理计入所属主会话。文件夹提示依赖 DSH 工作区树的 `data-row-key` 属性，宿主改结构后需要重新核对。
+
+## 删除会话的入口
 
 上游 [`@liuyu-f/dsh-plugin-session-cascade-delete`](https://github.com/liuyu-f/dsh-plugin-session-cascade-delete) 同时提供了三样东西：会话标题栏的删除按钮、侧边栏菜单项、以及 agent 工具 `session_delete`。功能完整，但入口偏多：界面上多一个破坏性按钮，模型也多一个能删会话的工具。
 
@@ -29,34 +35,34 @@
 **UI（推荐）**：打开软件，点左上角「插件」→ 右上角「+ 添加插件」，输入：
 
 ```
-github:caprimoon/dsh-plugin-session-sidebar-delete
+github:caprimoon/dsh-plugin-sidebar-activity
 ```
 
 **终端**（GitHub 安装）：
 
 ```sh
-dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete
+dsh plugin --profile desktop add github:caprimoon/dsh-plugin-sidebar-activity
 # web 版把 desktop 换成 web
 
 # 想锁定版本就带上 tag（升级可控）
-dsh plugin --profile desktop add github:caprimoon/dsh-plugin-session-sidebar-delete#v1.1.0
+dsh plugin --profile desktop add github:caprimoon/dsh-plugin-sidebar-activity#v1.1.0
 ```
 
 **本地目录**（开发时）：
 
 ```sh
-dsh plugin --profile desktop add /path/to/dsh-plugin-session-sidebar-delete
+dsh plugin --profile desktop add /path/to/dsh-plugin-sidebar-activity
 ```
 
 装好后刷新页面（客户端模块在页面加载时挂载）。换版本时先移除再装，已安装状态下直接再装会报 `ambiguous-install`：
 
 ```sh
-dsh plugin --profile desktop remove @caprimoon/dsh-plugin-session-sidebar-delete
+dsh plugin --profile desktop remove @caprimoon/dsh-plugin-sidebar-activity
 ```
 
 ## 用法
 
-侧边栏任意会话行 →「…」菜单 →「删除会话」。
+在原工作区列表找到会话，点击「…」菜单中的「删除会话」。
 
 - 菜单位置在「归档会话」之后（DSH 0.2.2+ 走原生 `ctx.contextMenus`；旧版走 legacy slot，排在 Archive 之前）。
 - 点开是确认弹窗，显示会话标题与 id；会话正在运行时额外提示「删除会先停止任务」。
@@ -78,8 +84,8 @@ dsh plugin --profile desktop remove @caprimoon/dsh-plugin-session-sidebar-delete
 本插件不导出 `Config` schema（设置页没有表单），需要时写在 profile 的 `cordis.patch.yml` 里：
 
 ```yaml
-- id: session-sidebar-delete
-  name: "@caprimoon/dsh-plugin-session-sidebar-delete"
+- id: sidebar-activity
+  name: "@caprimoon/dsh-plugin-sidebar-activity"
   config:
     deleteSubagents: false # 默认 true：删父会话时连子代理会话一起删
     sessionsRoot: "" # 可选：覆盖会话日志根目录，默认 $DSH_HOME/sessions
@@ -91,6 +97,7 @@ dsh plugin --profile desktop remove @caprimoon/dsh-plugin-session-sidebar-delete
 
 | 版本 | 变更 |
 | --- | --- |
+| 1.2.0 | 工作区文件夹行显示运行、等待和未读状态，加载环与会话行的运行圈一致；仓库与包更名为 `sidebar-activity` |
 | 1.1.0 | 适配 DSH 0.3.0-rc.2：`connection.requestRejection` 已被移除（它会让删除接口对每个请求都回 401），改为 `webServer.register` 的 `auth: 'required'` 准入 + 只接受 profile owner 的 peer；定位会话目录改用公开的 `sessionPersistence.stat()` → `snapshot.location`，私有 `locate()` 仅作回退 |
 | 1.0.3 | 修 `package.json` 开头的 UTF-8 BOM：它会让从 GitHub 安装时 DSH 校验失败并报 `Cannot validate installed package … is not valid JSON` |
 | 1.0.2 | 三处一致性修复：父会话删失败时，已删掉的子会话会立刻从界面移除，提示写明「已有 N 个被删除」；删的是当前打开的会话（或被级联的子会话）时清空主视图；弹窗文案统一（`Session ID`、运行中只提示一次、按钮写动作名、右上角 X 的 aria-label 用「关闭」） |

@@ -1,7 +1,7 @@
 {
-  "name": "@caprimoon/dsh-plugin-session-sidebar-delete",
-  "version": "1.1.0",
-  "description": "Delete a session from its sidebar row menu: stops a running agent, then removes the session log directory, projection cache and workspace accounting, cascading into the subagent sessions it owns. Deliberately one entry point: no header button, no agent tool.",
+  "name": "@caprimoon/dsh-plugin-sidebar-activity",
+  "version": "1.2.0",
+  "description": "Show running, waiting and unread sessions on workspace folder rows, and delete sessions from their sidebar menus.",
   "type": "module",
   "license": "MIT",
   "icon": "./icon.svg",
@@ -9,12 +9,14 @@
     "dsh-plugin",
     "dsh",
     "deepseek-harness",
-    "session"
+    "session",
+    "workspace",
+    "sidebar"
   ],
-  "homepage": "https://github.com/caprimoon/dsh-plugin-session-sidebar-delete",
+  "homepage": "https://github.com/caprimoon/dsh-plugin-sidebar-activity",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/caprimoon/dsh-plugin-session-sidebar-delete.git"
+    "url": "git+https://github.com/caprimoon/dsh-plugin-sidebar-activity.git"
   },
   "author": {
     "name": "caprimoon",
@@ -33,8 +35,8 @@
     }
   ],
   "meta": {
-    "title": "Sidebar session delete",
-    "description": "Delete a session from its sidebar row menu, cascading into the subagent sessions it owns."
+    "title": "Sidebar activity",
+    "description": "See running, waiting and unread sessions on workspace folder rows, and delete sessions from their sidebar menus."
   },
   "files": [
     "index.js",

@@ -1,6 +1,6 @@
-// session-sidebar-delete: delete one session from its sidebar row menu (Host half).
+// sidebar-activity: delete one session from its sidebar row menu (Host half).
 //
-//   POST /__dsh/session-sidebar-delete  - HTTP endpoint for the client dialog
+//   POST /__dsh/sidebar-activity  - HTTP endpoint for the client dialog
 //
 // This plugin is a deliberately THIN slice of
 // @liuyu-f/dsh-plugin-session-cascade-delete (MIT): it keeps the deletion
@@ -48,11 +48,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 
-const name = 'session-sidebar-delete'
+const name = 'sidebar-activity'
 
 const SESSION_ID_RE = /^(session-)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const ROUTE_PATH = '/__dsh/session-sidebar-delete'
+const ROUTE_PATH = '/__dsh/sidebar-activity'
 
 class DeleteError extends Error {
   constructor(message, status) {
@@ -364,7 +364,7 @@ function detachAgentEntry(ctx, sessionId) {
 
 function warn(ctx, message) {
   try {
-    if (ctx.logger && typeof ctx.logger.warn === 'function') ctx.logger.warn(`session-sidebar-delete: ${message}`)
+    if (ctx.logger && typeof ctx.logger.warn === 'function') ctx.logger.warn(`sidebar-activity: ${message}`)
   } catch {
     /* diagnostics must never break the operation */
   }
@@ -923,7 +923,7 @@ function apply(ctx, config) {
           })
         }
       },
-    }), 'session-sidebar-delete: delete route')
+    }), 'sidebar-activity: delete route')
   })
 }
 
